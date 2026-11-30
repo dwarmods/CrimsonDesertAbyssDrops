@@ -187,8 +187,18 @@ def main(argv: list[str] | None = None) -> int:
     print(f"targets={len(targets)} all present by key and name")
 
     # The constructed artifact entry must match an existing vanilla artifact row.
+    # A few 2.06.01 records use a drop-entry variant this parser does not cover;
+    # those rows are left untouched and are skipped here.
     sample = make_artifact_entry(item_key, 10000)
-    if not any(sample in parse_record(raw)["entries"] for _, raw in vanilla):
+    found = False
+    for _, raw in vanilla:
+        try:
+            if sample in parse_record(raw)["entries"]:
+                found = True
+                break
+        except ValueError:
+            continue
+    if not found:
         raise SystemExit("constructed artifact entry (rate 10000) not found in vanilla table")
 
     for rate_spec in cfg["rates"]:

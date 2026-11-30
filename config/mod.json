@@ -2,15 +2,15 @@
   "id": "AbyssKillDrops",
   "title": "Abyss Kill Drops",
   "author": "Stas",
-  "version": "2.1.0",
-  "game_version": "2.05.00",
+  "version": "2.2.0",
+  "game_version": "2.06.01",
   "format": "crimson_browser_mod_v1",
   "files_dir": "files",
   "priority": 1,
   "item_key": 75001,
   "item_name": "Abyss Artifact",
   "rate_scale": 1000000,
-  "vanilla_base": "base/2.05.00",
+  "vanilla_base": "base/2.06.01",
   "overlay_path": "files/0008/gamedata/binarystaticinfo__/bin",
   "rates": [
     {

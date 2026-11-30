@@ -1,12 +1,28 @@
 #!/usr/bin/env python3
-"""Parse and patch Crimson Desert dropsetinfo body/header tables."""
+"""Parse and patch Crimson Desert dropsetinfo body/header tables.
+
+The 2.06.01 table layout (used from v2.2.0):
+
+* The header starts with b'<<', then one variable-length entry per record:
+  ``u32 key``, ``u32 name_len``, ``name[name_len]``, ``u32 body_offset``,
+  ``u32 body_size``. Record names live in the header, not the body.
+* Each body record starts at its key (no name). After a ``u32 key`` comes a
+  sequential ``u32 rec_index`` (0..n-1), then ``is_blocked``,
+  ``is_equal_percent``, ``drop_roll_type`` (three u8s), ``nee_slot_count``
+  (u16), tag, roll_count, and the drop list.
+* A present list entry has a 7-byte field after the dtag (four u32s in
+  2.05.00) and no extra u8 after the enchant u16.
+
+``load_index`` / ``write_table`` convert to and from an in-memory record
+that still starts with a length-prefixed name, so ``rec_name`` keeps working.
+"""
 from __future__ import annotations
 
 import struct
 from typing import Iterable
 
 # Trailing bytes after the common drop-entry fields, keyed by the entry's dtag.
-# Taken from the 2.05.00 table layout used to build v2.1.0. Do not invent tags.
+# Taken from the 2.05.00 / 2.06.01 table layouts. Do not invent tags.
 VARIANT_TAIL = {
     0: 4,
     1: 4,
@@ -28,26 +44,54 @@ VARIANT_TAIL = {
     0x11: 2,
 }
 
+# Body record header after the in-memory name: key, rec_index, 3 flags, slot, tag, roll, nlist.
+RECORD_HEADER_SIZE = 25  # <I I BBB H I I I>
+# After dtag: 7-byte field, four u64s, u16 enchant. No trailing u8.
+ENTRY_AFTER_DTAG = 7 + 8 + 8 + 8 + 8 + 2
+ARTIFACT_ENTRY_SIZE = 55
+
+
+def _pack_name(name: str) -> bytes:
+    raw = name.encode("utf-8")
+    return struct.pack("<I", len(raw)) + raw
+
 
 def load_index(body: bytes, hdr: bytes) -> tuple[bytes, list[tuple[int, bytes]]]:
-    prefix = hdr[:2]
-    n = (len(hdr) - 2) // 8
+    if hdr[:2] != b"<<":
+        raise ValueError(f"unexpected dropset header prefix: {hdr[:2]!r}")
     recs: list[tuple[int, bytes]] = []
-    for i in range(n):
-        o = 2 + i * 8
-        key, off = struct.unpack_from("<II", hdr, o)
-        end = struct.unpack_from("<I", hdr, o + 8 + 4)[0] if i + 1 < n else len(body)
-        recs.append((key, body[off:end]))
-    return prefix, recs
+    off = 2
+    while off < len(hdr):
+        if off + 8 > len(hdr):
+            raise ValueError(f"truncated header entry at {off}")
+        key, name_len = struct.unpack_from("<II", hdr, off)
+        off += 8
+        if off + name_len + 8 > len(hdr):
+            raise ValueError(f"truncated header name/span at {off} key={key}")
+        name = hdr[off : off + name_len]
+        off += name_len
+        body_off, body_sz = struct.unpack_from("<II", hdr, off)
+        off += 8
+        if body_off + body_sz > len(body):
+            raise ValueError(f"record {key} spans {body_off}+{body_sz} past body {len(body)}")
+        recs.append((key, struct.pack("<I", name_len) + name + body[body_off : body_off + body_sz]))
+    if off != len(hdr):
+        raise ValueError(f"header has {len(hdr) - off} trailing bytes")
+    return hdr[:2], recs
 
 
 def write_table(prefix: bytes, recs: Iterable[tuple[int, bytes]]) -> tuple[bytes, bytes]:
     body = bytearray()
     hdr = bytearray(prefix)
     for key, raw in recs:
+        name_end = cstr_end(raw)
+        name = raw[4:name_end]
+        payload = raw[name_end:]
         off = len(body)
-        hdr += struct.pack("<II", key, off)
-        body += raw
+        hdr += struct.pack("<II", key, len(name))
+        hdr += name
+        hdr += struct.pack("<II", off, len(payload))
+        body += payload
     return bytes(body), bytes(hdr)
 
 
@@ -63,10 +107,10 @@ def rec_name(b: bytes) -> str:
 
 def parse_record(b: bytes) -> dict:
     off = cstr_end(b)
-    key, newf, is_blocked, is_eq, roll_type, slot, tag, roll_count, nlist = struct.unpack_from(
-        "<I BBBB H II I", b, off
+    key, rec_index, is_blocked, is_eq, roll_type, slot, tag, roll_count, nlist = struct.unpack_from(
+        "<IIBBB H II I", b, off
     )
-    list_start = off + 22
+    list_start = off + RECORD_HEADER_SIZE
     off = list_start
     entries = []
     for _ in range(nlist):
@@ -79,7 +123,7 @@ def parse_record(b: bytes) -> dict:
         off += 8
         dtag = b[off]
         off += 1
-        off += 4 + 4 + 4 + 4 + 8 + 8 + 8 + 8 + 2 + 1
+        off += ENTRY_AFTER_DTAG
         tail = VARIANT_TAIL.get(dtag)
         if tail is None:
             raise ValueError(f"unknown tag {dtag} at {start} in key={key}")
@@ -91,7 +135,7 @@ def parse_record(b: bytes) -> dict:
     need, total, skip = struct.unpack_from("<QQQ", trailer, 0)
     return {
         "key": key,
-        "newf": newf,
+        "rec_index": rec_index,
         "nlist": nlist,
         "list_count_off": list_start - 4,
         "entries": entries,
@@ -108,17 +152,16 @@ def make_artifact_entry(item_key: int, rate: int) -> bytes:
         bytes([1])
         + struct.pack("<Q", item_key)
         + bytes([0])
-        + struct.pack("<IIII", 0, 0, 0, 0)
+        + bytes(7)
         + struct.pack("<Q", rate)
         + struct.pack("<Q", 0)
         + struct.pack("<Q", 1)
         + struct.pack("<Q", 1)
         + struct.pack("<H", 65535)
-        + bytes([0])
         + struct.pack("<I", item_key)
     )
-    if len(entry) != 65:
-        raise RuntimeError(f"artifact entry size {len(entry)} != 65")
+    if len(entry) != ARTIFACT_ENTRY_SIZE:
+        raise RuntimeError(f"artifact entry size {len(entry)} != {ARTIFACT_ENTRY_SIZE}")
     return entry
 
 

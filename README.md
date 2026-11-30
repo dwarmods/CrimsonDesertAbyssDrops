@@ -3,10 +3,10 @@
 A [Crimson Desert](https://www.nexusmods.com/crimsondesert) mod. Regular enemies get a chance to drop an Abyss Artifact on kill. Pick your rate: 1 in 20, 30 (default), 50, 100, 200, 300 or 500. No other loot is touched.
 
 - **Nexus Mods:** [crimsondesert/mods/4177](https://www.nexusmods.com/crimsondesert/mods/4177)
-- **Current version:** 2.1.0, built for game **2.05.00**
+- **Current version:** 2.2.0, built for game **2.06.01**
 - **Author:** Stas ([dwarmods](https://github.com/dwarmods))
 
-This repository is the public source for the build script, the list of drop sets, and the release workflow. The v2.1.0 packages and this repo were built with AI assistance.
+This repository is the public source for the build script, the list of drop sets, and the release workflow. The v2.2.0 packages and this repo were built with AI assistance.
 
 ## What it does
 
@@ -30,7 +30,7 @@ The 35 sets are listed in [`config/sets.txt`](config/sets.txt) and [`config/mod.
 
 ## Install
 
-1. You need Crimson Desert (Steam) **2.05.00** and DMM.
+1. You need Crimson Desert (Steam) **2.06.01** and DMM.
 2. Remove any older Abyss Kill Drops version from DMM first, including a different rate.
 3. Download one zip from [Releases](https://github.com/dwarmods/CrimsonDesertAbyssDrops/releases) or from [Nexus Mods](https://www.nexusmods.com/crimsondesert/mods/4177).
 4. Import the zip in DMM and mount it.
@@ -39,7 +39,7 @@ It works alongside DesertLink Add Item 1.3.13. It conflicts with any other mod t
 
 To uninstall, unmount it in DMM. Artifacts you already collected stay in your inventory.
 
-v2.1.0 is not for game 2.04.x. The 2.04 files remain on the Nexus page under Old Files.
+v2.2.0 is not for game 2.05.x or earlier. Older 2.05.00 (v2.1.0) and 2.04 files remain on the Nexus page under Old Files.
 
 ## Build
 
@@ -50,12 +50,12 @@ python tools/build.py
 python tools/verify.py
 ```
 
-That writes seven overlay folders and zips under `dist/`, using the vanilla 2.05.00 table in `base/2.05.00/` and the rates and set keys in `config/mod.json`.
+That writes seven overlay folders and zips under `dist/`, using the vanilla 2.06.01 table in `base/2.06.01/` and the rates and set keys in `config/mod.json`.
 
 Useful options:
 
 ```bash
-python tools/build.py --version 2.1.0 --out dist
+python tools/build.py --version 2.2.0 --out dist
 python tools/verify.py --reference /path/to/known-good-zips
 ```
 
@@ -85,7 +85,7 @@ Enabling Nexus auto-upload takes a personal API key and one file ID per rate var
 
 ## Game data in this repository
 
-`base/2.05.00/` holds the vanilla 2.05.00 drop table (body and header) so the overlays can be rebuilt in CI. That table is copyright Pearl Abyss. It is included only because each released overlay already ships the full table with 35 sets patched; committing the vanilla original adds no new game data beyond what the public downloads already contain. Do not use these files for anything other than rebuilding this mod.
+`base/2.06.01/` holds the vanilla 2.06.01 drop table (body and header) so the overlays can be rebuilt in CI. The earlier 2.05.00 table remains under `base/2.05.00/`. That table is copyright Pearl Abyss. It is included only because each released overlay already ships the full table with 35 sets patched; committing the vanilla original adds no new game data beyond what the public downloads already contain. Do not use these files for anything other than rebuilding this mod.
 
 ## License
 
