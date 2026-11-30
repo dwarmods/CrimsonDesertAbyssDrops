@@ -9,18 +9,23 @@
 #   1. Open https://www.nexusmods.com/settings/api-keys and create a personal
 #      API key. Add it as a repository secret named NEXUSMODS_API_KEY
 #      (Settings → Secrets and variables → Actions → New repository secret).
-#   2. On the public Files tab of the Nexus mod page, enable "Advanced" (or
-#      use Manage Files) and copy each file's ID. Add these repository
-#      variables (Settings → Secrets and variables → Actions → Variables):
-#        NEXUSMODS_MOD_ID          = 4177
-#        NEXUSMODS_FILE_ID_1IN30   = <file id of the 1-in-30 / main download>
-#        NEXUSMODS_FILE_ID_1IN20   = <file id of the 1-in-20 optional file>
-#        NEXUSMODS_FILE_ID_1IN50   = <file id of the 1-in-50 optional file>
-#        NEXUSMODS_FILE_ID_1IN100  = <file id of the 1-in-100 optional file>
-#        NEXUSMODS_FILE_ID_1IN200  = <file id of the 1-in-200 optional file>
-#        NEXUSMODS_FILE_ID_1IN300  = <file id of the 1-in-300 optional file>
-#        NEXUSMODS_FILE_ID_1IN500  = <file id of the 1-in-500 optional file>
-#      Use the file IDs of the current (2.1.0) files, not the archived 2.0.0
+#   2. Add repository variables (Settings → Secrets and variables → Actions
+#      → Variables). These must be v3 API ids, not the numeric ids shown on
+#      the public Files tab / Advanced view (those are game-scoped version
+#      ids; posting them to /mod-files/{id}/versions returns 404).
+#      List the current ids with the "List Nexus files" workflow, which
+#      prints only names and ids:
+#        GET /v3/games/crimsondesert/mods/4177  →  mod.id  (UUID)
+#        GET /v3/mods/{uuid}/files              →  data.mod_files[].id
+#        NEXUSMODS_MOD_ID          = <v3 mod UUID, not 4177>
+#        NEXUSMODS_FILE_ID_1IN30   = <v3 mod_files[].id of the 1-in-30 / main file>
+#        NEXUSMODS_FILE_ID_1IN20   = <v3 id of the 1-in-20 optional file>
+#        NEXUSMODS_FILE_ID_1IN50   = <v3 id of the 1-in-50 optional file>
+#        NEXUSMODS_FILE_ID_1IN100  = <v3 id of the 1-in-100 optional file>
+#        NEXUSMODS_FILE_ID_1IN200  = <v3 id of the 1-in-200 optional file>
+#        NEXUSMODS_FILE_ID_1IN300  = <v3 id of the 1-in-300 optional file>
+#        NEXUSMODS_FILE_ID_1IN500  = <v3 id of the 1-in-500 optional file>
+#      Use the ids of the current (active) files, not the inactive 2.0.0
 #      ones. The action adds a new version to an existing file id; it does
 #      not create a brand-new Nexus file.
 #   3. Push a new v* tag. The 1-in-30 file is uploaded as category "main"
@@ -165,7 +170,7 @@ jobs:
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: ${{ vars.NEXUSMODS_FILE_ID_1IN30 }}
-          mod_id: ${{ vars.NEXUSMODS_MOD_ID || '4177' }}
+          mod_id: ${{ vars.NEXUSMODS_MOD_ID }}
           filename: dist/AbyssKillDrops_1in30_v${{ steps.meta.outputs.version }}.zip
           display_name: Abyss Kill Drops (1 in 30) (default)
           description: 1-in-30 (3.33%) Abyss Artifact chance on regular enemies. For game version ${{ steps.meta.outputs.game_version }}.
