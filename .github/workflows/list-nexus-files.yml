@@ -1,0 +1,78 @@
+# Temporary diagnostic workflow: list v3 mod-file ids (names/ids only).
+# Does not print the API key.
+name: List Nexus files
+
+on:
+  workflow_dispatch:
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List v3 mod files for Abyss Kill Drops
+        env:
+          NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import json, os, sys, urllib.error, urllib.request
+
+          key = os.environ.get("NEXUSMODS_API_KEY") or ""
+          if not key:
+              print("NEXUSMODS_API_KEY is not set", file=sys.stderr)
+              sys.exit(1)
+
+          def redact(value):
+              text = value if isinstance(value, str) else json.dumps(value)
+              return text.replace(key, "<redacted>")
+
+          def request(path):
+              url = "https://api.nexusmods.com/v3" + path
+              req = urllib.request.Request(url, headers={"apikey": key, "Accept": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as resp:
+                      body = resp.read().decode("utf-8")
+                      return resp.status, json.loads(body)
+              except urllib.error.HTTPError as exc:
+                  body = exc.read().decode("utf-8", errors="replace")
+                  print(f"HTTP {exc.code} {path}: {redact(body)}", file=sys.stderr)
+                  return exc.code, None
+
+          status, payload = request("/games/crimsondesert/mods/4177")
+          if status != 200 or not payload:
+              sys.exit(1)
+          mod = payload.get("data") or {}
+          mod_id = mod.get("id")
+          print(f"mod name={mod.get('name')} game_scoped_id={mod.get('game_scoped_id')} id={mod_id}")
+
+          status, payload = request(f"/mods/{mod_id}/files")
+          if status != 200 or not payload:
+              sys.exit(1)
+          files = (payload.get("data") or {}).get("mod_files") or []
+          print(f"mod_files count={len(files)}")
+          for mf in files:
+              fid = mf.get("id")
+              print(
+                  "FILE"
+                  f" id={fid}"
+                  f" name={mf.get('name')}"
+                  f" is_active={mf.get('is_active')}"
+                  f" versions_count={mf.get('versions_count')}"
+                  f" archived_count={mf.get('archived_count')}"
+                  f" last_file_uploaded_at={mf.get('last_file_uploaded_at')}"
+              )
+              st, vers = request(f"/mod-files/{fid}/versions")
+              if st != 200 or not vers:
+                  continue
+              for v in (vers.get("data") or {}).get("versions") or []:
+                  print(
+                      "  VERSION"
+                      f" version={v.get('version')}"
+                      f" category={v.get('category')}"
+                      f" name={v.get('name')}"
+                      f" game_scoped_id={v.get('game_scoped_id')}"
+                      f" version_id={v.get('id')}"
+                      f" is_primary={v.get('is_primary')}"
+                      f" uploaded_at={v.get('uploaded_at')}"
+                  )
+          PY
