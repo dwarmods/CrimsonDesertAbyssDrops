@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Parse and patch Crimson Desert dropsetinfo body/header tables.
 
-The 2.06.01 table layout (used from v2.2.0):
+The 2.06.01 table layout (used from v2.2.0, unchanged in 2.07.01 / v2.3.0):
 
-* The header starts with b'<<', then one variable-length entry per record:
+* The header starts with a two-byte prefix (b'<<' in 2.06.01, b'=<' in
+  2.07.01; the first byte is a revision counter and is copied through
+  unchanged), then one variable-length entry per record:
   ``u32 key``, ``u32 name_len``, ``name[name_len]``, ``u32 body_offset``,
   ``u32 body_size``. Record names live in the header, not the body.
 * Each body record starts at its key (no name). After a ``u32 key`` comes a
@@ -57,7 +59,10 @@ def _pack_name(name: str) -> bytes:
 
 
 def load_index(body: bytes, hdr: bytes) -> tuple[bytes, list[tuple[int, bytes]]]:
-    if hdr[:2] != b"<<":
+    # The first prefix byte is a table revision counter ('<' in 2.06.01, '=' in
+    # 2.07.01); the second has been '<' in every version. The prefix is copied
+    # through verbatim, and the strict span checks below catch any layout change.
+    if len(hdr) < 2 or hdr[1:2] != b"<":
         raise ValueError(f"unexpected dropset header prefix: {hdr[:2]!r}")
     recs: list[tuple[int, bytes]] = []
     off = 2
